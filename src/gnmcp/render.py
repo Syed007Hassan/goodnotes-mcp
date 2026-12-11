@@ -5,6 +5,7 @@ Reuses the codec's per-item SVG writers. PNGs come from `resvg`
 """
 from __future__ import annotations
 
+import base64
 import html
 import shutil
 import subprocess
@@ -34,12 +35,20 @@ def _intersects(a: BBox, b: BBox) -> bool:
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
-def items_svg(items: list[Item], bboxes: list[BBox | None], view: BBox,
-              attachments: Path, overlay: str = "") -> str:
-    """SVG of the items whose box meets `view` (images under ink, as Goodnotes draws)."""
+def items_svg(items: list[Item], bboxes: list[BBox | None], view: BBox, attachments: Path,
+              overlay: str = "", background: tuple[bytes, BBox] | None = None) -> str:
+    """SVG of the items whose box meets `view` (images under ink, as Goodnotes draws).
+
+    `background` is a PNG and the page-space box it covers, drawn under everything.
+    """
     x0, y0, x1, y1 = view
     visible = [(it, b) for it, b in zip(items, bboxes) if b is not None and _intersects(b, view)]
     under, over = [], []
+    if background is not None:
+        png, (bx0, by0, bx1, by1) = background
+        href = "data:image/png;base64," + base64.b64encode(png).decode()
+        under.append(f'<image x="{bx0:.2f}" y="{by0:.2f}" width="{bx1 - bx0:.2f}" '
+                     f'height="{by1 - by0:.2f}" href="{href}"/>')
     for it, _ in visible:
         k = it.kind
         try:

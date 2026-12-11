@@ -5,9 +5,9 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import library, render, store
+from . import library, pdfpage, render, store
 from .geometry import item_bbox
-from .regions import Region, layout, union
+from .regions import BBox, Region, layout, union
 
 # Defaults tuned for handwriting: ~40pt clears word/line spacing inside a
 # block but not the space between blocks; 1500pt keeps crops at >=1 px/pt (fine for handwriting ~20pt+ tall).
@@ -18,6 +18,8 @@ DEFAULT_MAX = 1500.0
 # (otherwise it bridges unrelated blocks or becomes a region of its own).
 STRUCTURAL_PT = 600.0
 _PAD = 12.0
+# Stand-in for an imported PDF page in `laid_out`; it has no item of its own.
+PDF_PAGE = -1
 
 
 def is_structural(item, bbox) -> bool:
@@ -36,6 +38,15 @@ class PageLayout:
     undrawable: Counter = field(default_factory=Counter)
     structural: int = 0
     background: library.Background | None = None
+    pdf_text: str = ""
+
+    @property
+    def pdf_box(self) -> BBox | None:
+        """Page-space box of the imported PDF page, when its file is on disk."""
+        bg = self.background
+        if bg is None or not bg.imported or not bg.available or bg.size is None:
+            return None
+        return (0.0, 0.0, float(bg.size[0]), float(bg.size[1]))
 
     @property
     def extent(self):
@@ -51,6 +62,8 @@ class PageLayout:
         """Exact text of typed text boxes and sticky notes in the region, in drawing order."""
         out = []
         for i in region.members:
+            if self.laid_out[i] == PDF_PAGE:
+                continue
             it = self.items[self.laid_out[i]]
             if it.kind in ("box", "sticky"):
                 try:
@@ -62,7 +75,8 @@ class PageLayout:
         return out
 
     def region_kinds(self, region: Region) -> dict[str, int]:
-        return dict(Counter(self.items[self.laid_out[i]].kind for i in region.members))
+        return dict(Counter("pdf_page" if self.laid_out[i] == PDF_PAGE else self.items[self.laid_out[i]].kind
+                            for i in region.members))
 
 
 def page_layout(snap: Path, page: library.PageRef, gap: float = DEFAULT_GAP,
@@ -77,24 +91,45 @@ def page_layout(snap: Path, page: library.PageRef, gap: float = DEFAULT_GAP,
     undrawable = Counter(it.kind for it, b in zip(items, bboxes) if b is None)
     drawable = [i for i, b in enumerate(bboxes) if b is not None]
     laid_out = [i for i in drawable if not is_structural(items[i], bboxes[i])]
-    regions = layout([bboxes[i] for i in laid_out], gap=gap, max_w=max_size, max_h=max_size)
-    return PageLayout(page, items, bboxes, regions, laid_out, kinds, undrawable,
-                      structural=len(drawable) - len(laid_out),
-                      background=library.page_background(snap, page.id))
+    pl = PageLayout(page, items, bboxes, [], laid_out, kinds, undrawable,
+                    structural=len(drawable) - len(laid_out),
+                    background=library.page_background(snap, page.id))
+    boxes = [bboxes[i] for i in laid_out]
+    if pl.pdf_box is not None:
+        # The PDF page joins the layout as one box, so ink on it shares its region.
+        laid_out.append(PDF_PAGE)
+        boxes.append(pl.pdf_box)
+        pl.pdf_text = pdfpage.text(pl.background.path, pl.background.pdf_page)
+    pl.regions = layout(boxes, gap=gap, max_w=max_size, max_h=max_size)
+    return pl
 
 
 def _padded(b, p=_PAD):
     return b[0] - p, b[1] - p, b[2] + p, b[3] + p
 
 
+def _background(pl: PageLayout, view: BBox, width_px: int) -> tuple[bytes, BBox] | None:
+    box = pl.pdf_box
+    if box is None:
+        return None
+    px_per_pt = width_px / (view[2] - view[0])
+    png = pdfpage.render_png(pl.background.path, pl.background.pdf_page,
+                             max(1, min(round(box[2] * px_per_pt), 6000)))
+    return png, box
+
+
 def render_region(pl: PageLayout, region: Region, out: Path) -> Path:
     view = _padded(region.bbox)
-    svg = render.items_svg(pl.items, pl.bboxes, view, library.attachments_dir())
-    return render.svg_to_png(svg, out, render.fit_width_px(view))
+    width = render.fit_width_px(view)
+    svg = render.items_svg(pl.items, pl.bboxes, view, library.attachments_dir(),
+                           background=_background(pl, view, width))
+    return render.svg_to_png(svg, out, width)
 
 
 def render_overview(pl: PageLayout, out: Path, long_edge_px: int = 2000) -> Path:
     view = _padded(pl.extent, 40)
+    width = render.fit_width_px(view, max_scale=10, max_edge=long_edge_px)
     overlay = render.region_overlay(pl.regions, view)
-    svg = render.items_svg(pl.items, pl.bboxes, view, library.attachments_dir(), overlay)
-    return render.svg_to_png(svg, out, render.fit_width_px(view, max_scale=10, max_edge=long_edge_px))
+    svg = render.items_svg(pl.items, pl.bboxes, view, library.attachments_dir(), overlay,
+                           background=_background(pl, view, width))
+    return render.svg_to_png(svg, out, width)
