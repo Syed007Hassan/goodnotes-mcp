@@ -67,7 +67,11 @@ class PageLayout:
 
 def page_layout(snap: Path, page: library.PageRef, gap: float = DEFAULT_GAP,
                 max_size: float = DEFAULT_MAX) -> PageLayout:
-    items = store.page_items(snap, page.id)
+    try:
+        items = store.page_items(snap, page.id)
+    except store.StoreError:
+        # Goodnotes may have compacted files while the snapshot was copied.
+        items = store.page_items(library.snapshot(refresh=True), page.id)
     bboxes = [item_bbox(it) for it in items]
     kinds = Counter(it.kind for it in items)
     undrawable = Counter(it.kind for it, b in zip(items, bboxes) if b is None)

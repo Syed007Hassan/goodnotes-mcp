@@ -98,3 +98,22 @@ def fake_library(tmp_path, monkeypatch) -> FakeLibrary:
     monkeypatch.setenv("GNMCP_CACHE", str(tmp_path / "cache"))
     monkeypatch.setenv("GNMCP_STATE", str(tmp_path / "state"))
     return lib
+
+
+def item_records(group: str, items: list[tuple[str, str, int, int]]) -> list[tuple[bytes, bytes]]:
+    """Store records for items given as (item_id, state, sequence, payload field)."""
+    from gnmcp._vendor.goodnotes.model import LEN, VARINT, Msg
+
+    records = []
+    for item_id, state, seq, field in items:
+        meta = Msg([[1, LEN, item_id.encode()], [9, VARINT, seq]])
+        payload = Msg([[field, LEN, Msg([[1, LEN, item_id.encode()]]).encode()]])
+        prefix = f"{group}.{state}.{item_id}."
+        records.append(((prefix + "descriptor").encode(), meta.encode()))
+        records.append(((prefix + "item").encode(), payload.encode()))
+    return records
+
+
+def scan_text(records: list[tuple[bytes, bytes]]) -> str:
+    """Render records the way `ldb --hex scan` prints them."""
+    return "".join(f"0x{k.hex().upper()} ==> 0x{v.hex().upper()}\n" for k, v in records)

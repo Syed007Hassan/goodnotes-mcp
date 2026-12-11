@@ -42,31 +42,39 @@ def scan_group(snap: Path, group_id: str) -> list[tuple[bytes, bytes]]:
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
         raise StoreError(f"ldb failed: {res.stderr.strip()[:500]}")
+    return parse_scan(res.stdout)
+
+
+def parse_scan(text: str) -> list[tuple[bytes, bytes]]:
+    """Parse `ldb --hex scan` output (one `0xKEY ==> 0xVALUE` per line)."""
     out = []
-    for line in res.stdout.splitlines():
+    for line in text.splitlines():
         k, sep, v = line.partition(" ==> ")
-        if sep:
+        if sep and k.startswith("0x") and v.startswith("0x"):
             out.append((bytes.fromhex(k[2:]), bytes.fromhex(v[2:])))
     return out
 
 
-def page_items(snap: Path, page_id: str, include_deleted: bool = False) -> list[Item]:
-    """Decoded items on a page, in drawing order."""
-    records: dict[tuple[str, str], dict[str, bytes]] = defaultdict(dict)
-    for key, value in scan_group(snap, uuid_plus(page_id)):
+def items_from_records(records: list[tuple[bytes, bytes]], include_deleted: bool = False) -> list[Item]:
+    """Pair descriptor and item records into decoded items, in drawing order."""
+    grouped: dict[tuple[str, str], dict[str, bytes]] = defaultdict(dict)
+    for key, value in records:
         parts = key.decode("ascii", "replace").split(".")
         if len(parts) != 4:
             continue
         _, state, item_id, part = parts
-        records[(state, item_id)][part] = value
+        grouped[(state, item_id)][part] = value
 
     items = []
-    for (state, _), rec in records.items():
-        if state != "normal" and not include_deleted:
-            continue
-        if "item" not in rec:
+    for (state, _), rec in grouped.items():
+        if (state != "normal" and not include_deleted) or "item" not in rec:
             continue
         meta = Msg.parse(rec["descriptor"]) if "descriptor" in rec else None
         items.append(Item(meta, Msg.parse(rec["item"])))
     items.sort(key=lambda it: it.sequence)
     return items
+
+
+def page_items(snap: Path, page_id: str, include_deleted: bool = False) -> list[Item]:
+    """Decoded items on a page, in drawing order."""
+    return items_from_records(scan_group(snap, uuid_plus(page_id)), include_deleted)
