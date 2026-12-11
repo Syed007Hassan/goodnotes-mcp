@@ -1,0 +1,100 @@
+"""A minimal fake Goodnotes library on disk, so tests never touch a real one.
+
+Only the tables and columns gnmcp reads are created; their names and types
+match Goodnotes 6's own schema.
+"""
+from __future__ import annotations
+
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+
+PROJECTION = """
+CREATE TABLE documents (id TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at DOUBLE NOT NULL,
+    deleted BOOLEAN DEFAULT 0, document_type INTEGER DEFAULT 0);
+CREATE TABLE pages (id TEXT PRIMARY KEY, document_id TEXT NOT NULL, template_id TEXT,
+    position TEXT NOT NULL, updated_at DOUBLE NOT NULL, deleted BOOLEAN DEFAULT 0,
+    notes_updated_at DOUBLE);
+CREATE TABLE templates (id TEXT PRIMARY KEY, document_id TEXT NOT NULL, attachment_id TEXT,
+    page_number INTEGER, size_width DOUBLE, size_height DOUBLE, template_library_document_id TEXT);
+"""
+FTS = """
+CREATE TABLE annotation_text_content (text_id INTEGER PRIMARY KEY, page_id TEXT, text TEXT,
+    engine_type TEXT NOT NULL DEFAULT 'myscript', priority TEXT NOT NULL DEFAULT 'primary');
+CREATE TABLE textbox_text_content (text_id INTEGER PRIMARY KEY, page_id TEXT, text TEXT);
+"""
+KINDS = {"notebook": 0, "whiteboard": 4}
+
+
+def _uuid() -> str:
+    return str(uuid.uuid4()).upper()
+
+
+class FakeLibrary:
+    def __init__(self, root: Path):
+        self.root = root
+        db = root / "Databases"
+        (db / "notes_main.db").mkdir(parents=True)
+        (db / "notes_main.db" / "CURRENT").write_text("MANIFEST-000001\n")
+        (root / "Attachments").mkdir()
+        self.projection = db / "projection.sqlite"
+        self.fts = db / "fts.sqlite"
+        self._exec(self.projection, PROJECTION)
+        self._exec(self.fts, FTS)
+
+    @staticmethod
+    def _exec(path: Path, sql: str, params: tuple = ()) -> None:
+        with sqlite3.connect(path) as conn:
+            if params:
+                conn.execute(sql, params)
+            else:
+                conn.executescript(sql)
+
+    def add_document(self, name: str, kind: str = "whiteboard", pages: int = 1,
+                     updated_at: float | None = None) -> tuple[str, list[str]]:
+        doc_id = _uuid()
+        ms = (time.time() * 1000) if updated_at is None else updated_at
+        self._exec(self.projection, "INSERT INTO documents (id, name, updated_at, document_type) "
+                   "VALUES (?, ?, ?, ?)", (doc_id, name, ms, KINDS[kind]))
+        page_ids = []
+        for n in range(pages):
+            pid = _uuid()
+            self._exec(self.projection, "INSERT INTO pages (id, document_id, position, updated_at, "
+                       "notes_updated_at) VALUES (?, ?, ?, ?, ?)", (pid, doc_id, f"{n:04d}", ms, ms))
+            page_ids.append(pid)
+        return doc_id, page_ids
+
+    def add_handwriting(self, page_id: str, raw: str) -> None:
+        self._exec(self.fts, "INSERT INTO annotation_text_content (page_id, text) VALUES (?, ?)",
+                   (page_id, raw))
+
+    def add_textbox(self, page_id: str, text: str) -> None:
+        self._exec(self.fts, "INSERT INTO textbox_text_content (page_id, text) VALUES (?, ?)",
+                   (page_id, text))
+
+    def add_background(self, page_id: str, attachment_id: str, pdf_page: int = 1,
+                       library_template: bool = False, size=(612.0, 792.0)) -> str:
+        tid = _uuid()
+        self._exec(self.projection, "INSERT INTO templates (id, document_id, attachment_id, page_number, "
+                   "size_width, size_height, template_library_document_id) VALUES (?, '', ?, ?, ?, ?, ?)",
+                   (tid, attachment_id, pdf_page, size[0], size[1],
+                    "paper_standard" if library_template else None))
+        self._exec(self.projection, "UPDATE pages SET template_id = ? WHERE id = ?", (tid, page_id))
+        return tid
+
+    def touch_page(self, page_id: str) -> None:
+        """Simulate the user editing a page."""
+        self._exec(self.projection, "UPDATE pages SET notes_updated_at = ? WHERE id = ?",
+                   (time.time() * 1000 + 1, page_id))
+
+
+@pytest.fixture
+def fake_library(tmp_path, monkeypatch) -> FakeLibrary:
+    lib = FakeLibrary(tmp_path / "Library")
+    monkeypatch.setenv("GOODNOTES_LIBRARY", str(lib.root))
+    monkeypatch.setenv("GNMCP_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("GNMCP_STATE", str(tmp_path / "state"))
+    return lib

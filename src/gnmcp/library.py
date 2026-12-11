@@ -20,10 +20,20 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-GOODNOTES_LIBRARY = Path(os.environ.get(
-    "GOODNOTES_LIBRARY",
-    Path.home() / "Library/Containers/com.goodnotesapp.x/Data/Library"))
-CACHE_DIR = Path(os.environ.get("GNMCP_CACHE", Path.home() / "Library/Caches/gnmcp"))
+
+def library_root() -> Path:
+    return Path(os.environ.get(
+        "GOODNOTES_LIBRARY", Path.home() / "Library/Containers/com.goodnotesapp.x/Data/Library"))
+
+
+def cache_dir() -> Path:
+    return Path(os.environ.get("GNMCP_CACHE", Path.home() / "Library/Caches/gnmcp"))
+
+
+def state_dir() -> Path:
+    """Where gnmcp keeps transcripts and published versions."""
+    return Path(os.environ.get("GNMCP_STATE", Path.home() / "Library/Application Support/gnmcp"))
+
 
 _SQLITE_FILES = ("projection.sqlite", "fts.sqlite")
 _ROCKS_DIRS = ("notes_main.db",)
@@ -36,7 +46,7 @@ class LibraryError(RuntimeError):
 
 
 def attachments_dir() -> Path:
-    return GOODNOTES_LIBRARY / "Attachments"
+    return library_root() / "Attachments"
 
 
 def _source_mtime(db_dir: Path) -> float:
@@ -52,7 +62,7 @@ def snapshot(refresh: bool = False) -> Path:
     Reuses the existing snapshot unless Goodnotes has written since it was
     taken (or refresh=True).
     """
-    src = GOODNOTES_LIBRARY / "Databases"
+    src = library_root() / "Databases"
     try:
         src_mtime = _source_mtime(src)
     except PermissionError as e:
@@ -62,13 +72,14 @@ def snapshot(refresh: bool = False) -> Path:
     if not (src / "projection.sqlite").exists():
         raise LibraryError(f"No Goodnotes library found at {src}")
 
-    dest = CACHE_DIR / "snapshot"
+    cache = cache_dir()
+    dest = cache / "snapshot"
     stamp = dest / ".taken_at"
     if not refresh and stamp.exists() and float(stamp.read_text()) >= src_mtime:
         return dest
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix="snapshot-", dir=CACHE_DIR))
+    cache.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="snapshot-", dir=cache))
     for name in _SQLITE_FILES:
         # main file + WAL + shared memory must be copied together
         for suffix in ("", "-wal", "-shm"):
@@ -124,10 +135,10 @@ def documents(snap: Path) -> list[Document]:
 
 def find_document(snap: Path, query: str) -> Document:
     docs = documents(snap)
-    q = query.strip().lower()
-    for match in (lambda d: d.id.lower() == q,
-                  lambda d: d.name.strip(" .").lower() == q.strip(" ."),
-                  lambda d: q in d.name.lower()):
+    q = query.strip(" .").casefold()
+    for match in (lambda d: d.id.casefold() == q,
+                  lambda d: d.name.strip(" .").casefold() == q,
+                  lambda d: q in d.name.casefold()):
         hits = [d for d in docs if match(d)]
         if len(hits) == 1:
             return hits[0]
@@ -173,6 +184,16 @@ def page_background(snap: Path, page_id: str) -> Background | None:
         return None
     size = (row[2], row[3]) if row[2] and row[3] else None
     return Background(row[0], row[1] or 1, size, imported=not row[4])
+
+
+def page_content_version(snap: Path, page_id: str) -> str:
+    """Changes whenever the page's ink or items change; used to spot stale transcripts."""
+    with _connect(snap) as db:
+        row = db.execute("SELECT coalesce(notes_updated_at, updated_at) FROM pages WHERE id = ?",
+                         (page_id,)).fetchone()
+    if row is None:
+        raise LibraryError(f"Unknown page {page_id}")
+    return repr(row[0])
 
 
 def handwriting_text(snap: Path, page_id: str) -> str:
