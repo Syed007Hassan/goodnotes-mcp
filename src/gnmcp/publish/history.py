@@ -69,7 +69,8 @@ class History:
         (folder / f"{number}.pdf").write_bytes(pdf)
         entry = {"number": number, "created_at": datetime.now().isoformat(timespec="seconds"),
                  "sources": [asdict(s) for s in sources], "goodnotes_name": goodnotes_name}
-        index = {"title": index.get("title", " ".join(title.split())), "versions": [*index["versions"], entry]}
+        index = {"title": index.get("title", " ".join(title.split())),
+                 "versions": [*index["versions"], entry]}
         tmp = folder / "index.json.tmp"
         tmp.write_text(json.dumps(index, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(folder / "index.json")

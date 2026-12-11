@@ -3,7 +3,7 @@ import struct
 import pytest
 from mcp import Client
 
-from conftest import ink_records
+from conftest import ink_records, requires_resvg
 from gnmcp import library, server, store
 from gnmcp.publish import goodnotes_import
 from gnmcp.publish.goodnotes_import import ImportResult
@@ -54,6 +54,7 @@ async def test_list_documents_markdown(board):
     assert "| System Design | whiteboard | 1 |" in out
 
 
+@requires_resvg
 async def test_page_overview_returns_png_within_limit(board):
     result = await call("page_overview", document="system design")
     assert not result.is_error
@@ -61,6 +62,7 @@ async def test_page_overview_returns_png_within_limit(board):
     assert "| 1 |" in text_of(result) and "Exact typed text" in text_of(result)
 
 
+@requires_resvg
 async def test_read_region_includes_typed_text(board):
     result = await call("read_region", document="System Design", page=1, region=1)
     assert "Exact typed text" in text_of(result)

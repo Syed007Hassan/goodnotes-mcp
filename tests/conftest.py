@@ -5,6 +5,8 @@ match Goodnotes 6's own schema.
 """
 from __future__ import annotations
 
+import ctypes.util
+import shutil
 import sqlite3
 import time
 import uuid
@@ -28,6 +30,14 @@ CREATE TABLE annotation_text_content (text_id INTEGER PRIMARY KEY, page_id TEXT,
 CREATE TABLE textbox_text_content (text_id INTEGER PRIMARY KEY, page_id TEXT, text TEXT);
 """
 KINDS = {"notebook": 0, "whiteboard": 4}
+
+requires_resvg = pytest.mark.skipif(
+    shutil.which("resvg") is None and not Path("/opt/homebrew/bin/resvg").exists(),
+    reason="resvg is not installed")
+requires_pango = pytest.mark.skipif(
+    ctypes.util.find_library("pango-1.0") is None
+    and not any(Path(d, "libpango-1.0.dylib").exists() for d in ("/opt/homebrew/lib", "/usr/local/lib")),
+    reason="Pango is not installed")
 
 
 def _uuid() -> str:

@@ -4,11 +4,13 @@ Works on plain bounding boxes, so it's the same for notebooks, whiteboards
 and any item kind:
 
 1. cluster: items whose boxes come within `gap` points of each other join
-   one region (union-find over a spatial grid).
-2. split_oversized: a region bigger than max_w x max_h is cut recursively
-   (XY-cut) at the widest blank band near its middle, or hard-cut at the
-   middle when it's one dense block. Keeps crops legible at a fixed scale.
-3. tiny specks (dots, stray marks) join the nearest region close by.
+   one region (union-find over a spatial grid). Tiny specks (dots, stray
+   marks) then join the nearest region close by.
+2. merge_close: overlapping regions merge, and nearby ones are packed
+   together while the result still fits max_w x max_h.
+3. split_oversized: a region bigger than max_w x max_h is cut recursively
+   (XY-cut) at the widest blank band near its middle, or, for one dense
+   block, where the fewest items cross. Keeps crops legible at a fixed scale.
 4. order: regions are numbered column by column, top to bottom.
 """
 from __future__ import annotations
@@ -152,7 +154,8 @@ def _attach_specks(groups: list[list[int]], boxes: list[BBox], gap: float) -> li
     speck = max(gap, 30.0)
     reach = max(gap * 4, 120.0)
     bbs = [union([boxes[i] for i in g]) for g in groups]
-    is_speck = [len(g) <= 3 and max(b[2] - b[0], b[3] - b[1]) < speck for g, b in zip(groups, bbs)]
+    is_speck = [len(g) <= 3 and max(b[2] - b[0], b[3] - b[1]) < speck
+                for g, b in zip(groups, bbs, strict=True)]
     keep = [k for k in range(len(groups)) if not is_speck[k]]
     if not keep:
         return groups
@@ -160,16 +163,9 @@ def _attach_specks(groups: list[list[int]], boxes: list[BBox], gap: float) -> li
     for k in range(len(groups)):
         if not is_speck[k]:
             continue
-        b = bbs[k]
-
-        def dist(j):
-            o = bbs[j]
-            dx = max(o[0] - b[2], b[0] - o[2], 0)
-            dy = max(o[1] - b[3], b[1] - o[3], 0)
-            return (dx * dx + dy * dy) ** 0.5
-
-        j = min(keep, key=dist)
-        if dist(j) <= reach:
+        dist = {j: _distance(bbs[j], bbs[k]) for j in keep}
+        j = min(dist, key=dist.get)
+        if dist[j] <= reach:
             merged[j].extend(groups[k])
         else:
             merged[k] = list(groups[k])

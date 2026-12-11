@@ -1,1 +1,1 @@
-"""Local access to the Goodnotes (macOS) library: read, render and later update notes."""
+"""Read a Goodnotes for Mac library and publish improved notes back to it, over MCP."""

@@ -1,6 +1,7 @@
 """Command line: run the MCP server, or try the reader on any document.
 
   gnmcp serve                        run the MCP server over stdio (for Claude Desktop)
+  gnmcp doctor                       check that everything gnmcp needs is installed
   gnmcp docs                         list your notebooks and whiteboards
   gnmcp regions "SYSTEM DESIGN"      overview + one PNG per region, every page
   gnmcp regions DSA --page 3         a single page
@@ -48,9 +49,8 @@ def cmd_regions(args) -> None:
         bg = pl.background
         pdf_note = ""
         if bg and bg.imported:
-            pdf_note = (f" [imported PDF page {bg.pdf_page}"
-                        + ("" if bg.available else ", PDF not downloaded: open the notebook in Goodnotes once")
-                        + "]")
+            missing = "" if bg.available else ", not downloaded yet: open the notebook in Goodnotes once"
+            pdf_note = f" [imported PDF page {bg.pdf_page}{missing}]"
         if not pl.regions:
             print(f"  page {page.index}: no ink{pdf_note}")
             continue
@@ -74,8 +74,9 @@ def cmd_regions(args) -> None:
         hw = library.handwriting_text(snap, page.id)
         if hw:
             (pdir / "handwriting.txt").write_text(hw)
+        undrawable = f", undrawable {dict(pl.undrawable)}" if pl.undrawable else ""
         print(f"  page {page.index}: {sum(pl.kinds.values())} items -> {len(pl.regions)} regions "
-              f"({time.time() - t0:.1f}s, {pl.structural} structural strokes)" + (f", undrawable {dict(pl.undrawable)}" if pl.undrawable else "") + pdf_note)
+              f"({time.time() - t0:.1f}s, {pl.structural} structural strokes{undrawable}){pdf_note}")
 
 
 def cmd_serve(args) -> None:
@@ -84,11 +85,21 @@ def cmd_serve(args) -> None:
     build_server().run("stdio")
 
 
+def cmd_doctor(args) -> None:
+    from . import doctor
+
+    results = doctor.checks()
+    print(doctor.format_checks(results))
+    if not all(c.ok for c in results):
+        sys.exit(1)
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="gnmcp")
     p.add_argument("--refresh", action="store_true", help="re-copy the Goodnotes databases")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve", help="run the MCP server over stdio").set_defaults(fn=cmd_serve)
+    sub.add_parser("doctor", help="check the setup").set_defaults(fn=cmd_doctor)
     sub.add_parser("docs", help="list documents").set_defaults(fn=cmd_docs)
     r = sub.add_parser("regions", help="split pages into regions and render them")
     r.add_argument("document", help="name (or part of it) or id")

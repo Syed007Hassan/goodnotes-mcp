@@ -9,8 +9,9 @@ from . import library, pdfpage, render, store
 from .geometry import item_bbox
 from .regions import BBox, Region, layout, union
 
-# Defaults tuned for handwriting: ~40pt clears word/line spacing inside a
-# block but not the space between blocks; 1500pt keeps crops at >=1 px/pt (fine for handwriting ~20pt+ tall).
+# Tuned for handwriting: 40pt bridges the spacing between words and lines of
+# one block but not the space between blocks. Regions up to 1500pt still get
+# at least 1 px/pt in a 1568px crop, enough for writing ~20pt tall.
 DEFAULT_GAP = 40.0
 DEFAULT_MAX = 1500.0
 # Ink longer than this is a divider, frame, arrow or long highlight, not
@@ -92,7 +93,7 @@ def page_layout(snap: Path, page: library.PageRef, gap: float = DEFAULT_GAP,
         items = store.page_items(library.snapshot(refresh=True), page.id)
     bboxes = [item_bbox(it) for it in items]
     kinds = Counter(it.kind for it in items)
-    undrawable = Counter(it.kind for it, b in zip(items, bboxes) if b is None)
+    undrawable = Counter(it.kind for it, b in zip(items, bboxes, strict=True) if b is None)
     drawable = [i for i, b in enumerate(bboxes) if b is not None]
     laid_out = [i for i in drawable if not is_structural(items[i], bboxes[i])]
     pl = PageLayout(page, items, bboxes, [], laid_out, kinds, undrawable,

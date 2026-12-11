@@ -44,7 +44,7 @@ def items_svg(items: list[Item], bboxes: list[BBox | None], view: BBox,
     `background` is a PNG and the page-space box it covers, drawn under everything.
     """
     x0, y0, x1, y1 = view
-    visible = [(it, b) for it, b in zip(items, bboxes) if b is not None and _intersects(b, view)]
+    visible = [(it, b) for it, b in zip(items, bboxes, strict=True) if b is not None and _intersects(b, view)]
     under, over = [], []
     if background is not None:
         png, (bx0, by0, bx1, by1) = background

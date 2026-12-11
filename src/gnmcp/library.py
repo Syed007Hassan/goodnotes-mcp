@@ -5,7 +5,8 @@ Goodnotes 6 keeps its library inside its sandbox container:
   Databases/projection.sqlite  documents, pages, folders (normal SQLite)
   Databases/fts.sqlite         search index, incl. MyScript handwriting text
   Databases/notes_main.db      page contents (RocksDB, protobuf records)
-  Attachments/<uuid>           images and PDFs placed on pages
+  Attachments/                 images, imported PDFs and paper (file names
+                               come from the `attachments` table)
 
 The live databases are never opened. A snapshot copies them into a cache
 directory first, so reading can't disturb the app or its iCloud sync.

@@ -34,7 +34,11 @@ def test_page_items_retries_with_fresh_snapshot(fake_library, monkeypatch):
 
     real_snapshot = library.snapshot
     monkeypatch.setattr(store, "scan_group", flaky_scan)
-    monkeypatch.setattr(library, "snapshot", lambda refresh=False: (refreshes.append(refresh), real_snapshot(refresh))[1])
+    def tracking_snapshot(refresh=False):
+        refreshes.append(refresh)
+        return real_snapshot(refresh)
+
+    monkeypatch.setattr(library, "snapshot", tracking_snapshot)
     pl = reader.page_layout(snap, library.PageRef(page_id, "doc", 1))
     assert refreshes == [True] and len(calls) == 2
     assert len(pl.items) == 2

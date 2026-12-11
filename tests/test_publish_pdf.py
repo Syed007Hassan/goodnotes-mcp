@@ -1,7 +1,10 @@
 import pytest
 
+from conftest import requires_pango
 from gnmcp import pdfpage
 from gnmcp.publish import pdf
+
+pytestmark = requires_pango
 
 MARKDOWN = """# Caching
 
