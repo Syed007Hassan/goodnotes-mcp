@@ -62,3 +62,18 @@ def test_page_content_version_changes_with_notes_updated_at(fake_library):
 
 def test_state_dir_follows_env(fake_library, tmp_path):
     assert library.state_dir() == tmp_path / "state"
+
+
+def test_attachment_file_resolves_stored_name(fake_library):
+    stored = fake_library.add_attachment("A-ID", b"%PDF")
+    snap = library.snapshot()
+    assert library.attachment_file(snap, "A-ID") == stored
+    assert library.attachment_file(snap, "UNKNOWN") == fake_library.root / "Attachments" / "UNKNOWN"
+
+
+def test_background_path_uses_stored_name(fake_library):
+    _, (page,) = fake_library.add_document("Book", kind="notebook")
+    stored = fake_library.add_attachment("PDF-1", b"%PDF")
+    fake_library.add_background(page, "PDF-1")
+    bg = library.page_background(library.snapshot(), page)
+    assert bg.path == stored and bg.available

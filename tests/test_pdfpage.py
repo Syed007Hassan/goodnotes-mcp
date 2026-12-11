@@ -34,7 +34,7 @@ def test_page_out_of_range(two_pages):
 
 def test_layout_of_pdf_only_page_is_whole_page(fake_library, monkeypatch):
     _, (page,) = fake_library.add_document("Handout", kind="notebook")
-    (fake_library.root / "Attachments" / "PDF-1").write_bytes(make_pdf(["Intro", "Consistent hashing"]))
+    fake_library.add_attachment("PDF-1", make_pdf(["Intro", "Consistent hashing"]))
     fake_library.add_background(page, "PDF-1", pdf_page=2, size=(612.0, 792.0))
     monkeypatch.setattr(store, "scan_group", lambda snap, group: [])
     pl = reader.page_layout(library.snapshot(), library.PageRef(page, "doc", 1))
@@ -45,6 +45,7 @@ def test_layout_of_pdf_only_page_is_whole_page(fake_library, monkeypatch):
 
 def test_unavailable_pdf_reported(fake_library, monkeypatch):
     _, (page,) = fake_library.add_document("Handout", kind="notebook")
+    fake_library.add_attachment("NOT-DOWNLOADED")
     fake_library.add_background(page, "NOT-DOWNLOADED", pdf_page=1)
     monkeypatch.setattr(store, "scan_group", lambda snap, group: [])
     pl = reader.page_layout(library.snapshot(), library.PageRef(page, "doc", 1))

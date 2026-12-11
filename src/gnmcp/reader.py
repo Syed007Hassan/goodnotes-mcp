@@ -39,6 +39,10 @@ class PageLayout:
     structural: int = 0
     background: library.Background | None = None
     pdf_text: str = ""
+    files: dict[str, Path] = field(default_factory=dict)  # attachment id -> file
+
+    def attachment(self, attachment_id: str) -> Path:
+        return self.files.get(attachment_id, library.attachments_dir() / attachment_id)
 
     @property
     def pdf_box(self) -> BBox | None:
@@ -93,7 +97,8 @@ def page_layout(snap: Path, page: library.PageRef, gap: float = DEFAULT_GAP,
     laid_out = [i for i in drawable if not is_structural(items[i], bboxes[i])]
     pl = PageLayout(page, items, bboxes, [], laid_out, kinds, undrawable,
                     structural=len(drawable) - len(laid_out),
-                    background=library.page_background(snap, page.id))
+                    background=library.page_background(snap, page.id),
+                    files=library.attachment_files(snap) if kinds["image"] or kinds["math"] else {})
     boxes = [bboxes[i] for i in laid_out]
     if pl.pdf_box is not None:
         # The PDF page joins the layout as one box, so ink on it shares its region.
@@ -121,7 +126,7 @@ def _background(pl: PageLayout, view: BBox, width_px: int) -> tuple[bytes, BBox]
 def render_region(pl: PageLayout, region: Region, out: Path) -> Path:
     view = _padded(region.bbox)
     width = render.fit_width_px(view)
-    svg = render.items_svg(pl.items, pl.bboxes, view, library.attachments_dir(),
+    svg = render.items_svg(pl.items, pl.bboxes, view, pl.attachment,
                            background=_background(pl, view, width))
     return render.svg_to_png(svg, out, width)
 
@@ -130,6 +135,6 @@ def render_overview(pl: PageLayout, out: Path, long_edge_px: int = 2000) -> Path
     view = _padded(pl.extent, 40)
     width = render.fit_width_px(view, max_scale=10, max_edge=long_edge_px)
     overlay = render.region_overlay(pl.regions, view)
-    svg = render.items_svg(pl.items, pl.bboxes, view, library.attachments_dir(), overlay,
+    svg = render.items_svg(pl.items, pl.bboxes, view, pl.attachment, overlay,
                            background=_background(pl, view, width))
     return render.svg_to_png(svg, out, width)

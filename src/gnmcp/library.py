@@ -155,6 +155,20 @@ def pages(snap: Path, document_id: str) -> list[PageRef]:
     return [PageRef(id=r[0], document_id=document_id, index=i + 1) for i, r in enumerate(rows)]
 
 
+def attachment_files(snap: Path) -> dict[str, Path]:
+    """Attachment id -> file. Goodnotes stores most attachments under another name."""
+    with _connect(snap) as db:
+        rows = db.execute("SELECT id, path FROM attachments").fetchall()
+    root = attachments_dir()
+    return {r[0]: root / r[1] for r in rows if r[1]}
+
+
+def attachment_file(snap: Path, attachment_id: str) -> Path:
+    with _connect(snap) as db:
+        row = db.execute("SELECT path FROM attachments WHERE id = ?", (attachment_id,)).fetchone()
+    return attachments_dir() / (row[0] if row and row[0] else attachment_id)
+
+
 @dataclass
 class Background:
     attachment_id: str
@@ -162,10 +176,7 @@ class Background:
     size: tuple[float, float] | None
     imported: bool         # True: a PDF the user imported (its content matters);
                            # False: a Goodnotes paper template (lines, grid, ...)
-
-    @property
-    def path(self) -> Path:
-        return attachments_dir() / self.attachment_id
+    path: Path
 
     @property
     def available(self) -> bool:
@@ -183,7 +194,8 @@ def page_background(snap: Path, page_id: str) -> Background | None:
     if not row or not row[0]:
         return None
     size = (row[2], row[3]) if row[2] and row[3] else None
-    return Background(row[0], row[1] or 1, size, imported=not row[4])
+    return Background(row[0], row[1] or 1, size, imported=not row[4],
+                      path=attachment_file(snap, row[0]))
 
 
 def page_content_version(snap: Path, page_id: str) -> str:

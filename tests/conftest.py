@@ -18,6 +18,7 @@ CREATE TABLE documents (id TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at DOUB
 CREATE TABLE pages (id TEXT PRIMARY KEY, document_id TEXT NOT NULL, template_id TEXT,
     position TEXT NOT NULL, updated_at DOUBLE NOT NULL, deleted BOOLEAN DEFAULT 0,
     notes_updated_at DOUBLE);
+CREATE TABLE attachments (id TEXT PRIMARY KEY, path TEXT NOT NULL, document_id TEXT);
 CREATE TABLE templates (id TEXT PRIMARY KEY, document_id TEXT NOT NULL, attachment_id TEXT,
     page_number INTEGER, size_width DOUBLE, size_height DOUBLE, template_library_document_id TEXT);
 """
@@ -74,6 +75,16 @@ class FakeLibrary:
     def add_textbox(self, page_id: str, text: str) -> None:
         self._exec(self.fts, "INSERT INTO textbox_text_content (page_id, text) VALUES (?, ?)",
                    (page_id, text))
+
+    def add_attachment(self, attachment_id: str, data: bytes | None = None) -> Path:
+        """Register an attachment. Goodnotes stores the file under a different name than its id."""
+        file_name = _uuid()
+        self._exec(self.projection, "INSERT INTO attachments (id, path) VALUES (?, ?)",
+                   (attachment_id, file_name))
+        path = self.root / "Attachments" / file_name
+        if data is not None:
+            path.write_bytes(data)
+        return path
 
     def add_background(self, page_id: str, attachment_id: str, pdf_page: int = 1,
                        library_template: bool = False, size=(612.0, 792.0)) -> str:

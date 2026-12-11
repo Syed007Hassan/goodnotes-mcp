@@ -9,6 +9,7 @@ import base64
 import html
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from ._vendor.goodnotes import svg as gsvg
@@ -35,8 +36,9 @@ def _intersects(a: BBox, b: BBox) -> bool:
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
-def items_svg(items: list[Item], bboxes: list[BBox | None], view: BBox, attachments: Path,
-              overlay: str = "", background: tuple[bytes, BBox] | None = None) -> str:
+def items_svg(items: list[Item], bboxes: list[BBox | None], view: BBox,
+              attachment: Callable[[str], Path], overlay: str = "",
+              background: tuple[bytes, BBox] | None = None) -> str:
     """SVG of the items whose box meets `view` (images under ink, as Goodnotes draws).
 
     `background` is a PNG and the page-space box it covers, drawn under everything.
@@ -55,7 +57,7 @@ def items_svg(items: list[Item], bboxes: list[BBox | None], view: BBox, attachme
             if k in ("image", "math"):
                 img = it.typed() if k == "image" else Image(it)
                 aid = img.attachment if k == "image" else (img.b.str(4) or "")
-                path = attachments / aid
+                path = attachment(aid)
                 under.append(gsvg._image_svg(img, path.read_bytes() if path.is_file() else None))
             elif k == "stroke":
                 over.append(gsvg._stroke_svg(it.typed()))
