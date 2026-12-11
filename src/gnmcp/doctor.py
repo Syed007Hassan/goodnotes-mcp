@@ -78,6 +78,14 @@ def _resvg() -> Check:
     return Check("resvg", True, f"{exe} {_version_line([exe, '--version'])}")
 
 
+def _mmdr() -> Check:
+    exe = tools.find("mmdr")
+    if exe is None:
+        return Check("Mermaid diagrams", False,
+                     "mmdr not found. Install it with: brew install 1jehuang/mmdr/mmdr")
+    return Check("Mermaid diagrams", True, f"{exe} {_version_line([exe, '--version'])}")
+
+
 def _pdf() -> Check:
     try:
         pdf.markdown_to_pdf("gnmcp doctor", "gnmcp doctor")
@@ -99,7 +107,7 @@ def _state() -> Check:
 
 
 def checks() -> list[Check]:
-    return [_platform(), _app(), _library(), _ldb(), _resvg(), _pdf(), _state()]
+    return [_platform(), _app(), _library(), _ldb(), _resvg(), _mmdr(), _pdf(), _state()]
 
 
 def format_checks(results: list[Check]) -> str:

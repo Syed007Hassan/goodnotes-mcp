@@ -183,3 +183,7 @@ def ink_records(page_id: str, typed: str = "Exact typed text") -> list[tuple[byt
         records.append(((prefix + "descriptor").encode(), it.meta.encode()))
         records.append(((prefix + "item").encode(), it.payload.encode()))
     return records
+
+requires_mmdr = pytest.mark.skipif(
+    shutil.which("mmdr") is None and not Path("/opt/homebrew/bin/mmdr").exists(),
+    reason="mmdr is not installed")

@@ -11,7 +11,8 @@ from gnmcp.publish.goodnotes_import import ImportResult
 pytestmark = pytest.mark.anyio
 
 TOOLS = {"list_documents", "page_overview", "read_region", "search_notes", "get_transcript",
-         "save_transcript", "list_published", "get_published", "publish_notebook"}
+         "save_transcript", "list_published", "get_published", "publish_notebook",
+         "preview_notebook"}
 
 
 @pytest.fixture
@@ -182,3 +183,20 @@ async def test_publish_uses_transcript_version_for_sources(board, fake_library, 
     library.snapshot(refresh=True)
     await call("publish_notebook", title="SD", markdown="# SD", sources=["System Design"])
     assert "System Design page 1" in text_of(await call("get_published", title="SD"))
+
+
+async def test_preview_notebook_returns_page_images(monkeypatch):
+    from conftest import make_pdf
+    pages = make_pdf(["One", "Two", "Three"])
+    monkeypatch.setattr("gnmcp.publish.pdf.markdown_to_pdf", lambda md, title: pages)
+    result = await call("preview_notebook", title="T", markdown="# T", pages=[1, 3])
+    images = [c for c in result.content if c.type == "image"]
+    assert len(images) == 2 and "3 page" in text_of(result)
+
+
+async def test_publish_guidance_asks_for_visuals():
+    async with Client(server.build_server()) as client:
+        tool = next(t for t in (await client.list_tools()).tools if t.name == "publish_notebook")
+        prompt = await client.get_prompt("improve_notes", {"document": "X"})
+    assert "mermaid" in tool.description and "sayit" in tool.description
+    assert "diagram" in prompt.messages[0].content.text

@@ -18,3 +18,21 @@ th, td { border: 1px solid #ccc; padding: 3pt 6pt; text-align: left; vertical-al
 th { background: #f3f3f5; }
 blockquote { margin: 0 0 7pt; padding-left: 9pt; border-left: 3px solid #ccc; color: #555; }
 img, svg { max-width: 100%; }
+
+figure.diagram { margin: 8pt 0 12pt; text-align: center; break-inside: avoid; }
+figure.diagram svg { max-width: 100%; height: auto; }
+
+.callout { margin: 8pt 0 10pt; padding: 6pt 10pt; border-left: 4px solid; border-radius: 3pt; break-inside: avoid; }
+.callout > :last-child { margin-bottom: 0; }
+.callout-title { font-weight: bold; margin-bottom: 3pt; }
+.callout.tip { background: #eef8f0; border-color: #2f9e55; }
+.callout.note { background: #eef4fc; border-color: #3b78c4; }
+.callout.warning { background: #fdf3e6; border-color: #d9822b; }
+.callout.sayit { background: #f3effc; border-color: #7a5ac8; }
+.callout.takeaway { background: #fff8db; border-color: #c9a400; }
+
+.cards, .columns { display: flex; gap: 8pt; margin: 8pt 0 10pt; break-inside: avoid; }
+.card, .column { flex: 1; }
+.card { border: 1px solid #d5d7de; border-radius: 4pt; padding: 6pt 8pt; background: #fafbfc; }
+.card-title, .column-title { font-weight: bold; margin-bottom: 3pt; }
+.card > :last-child, .column > :last-child { margin-bottom: 0; }

@@ -51,3 +51,7 @@ def test_unavailable_pdf_reported(fake_library, monkeypatch):
     pl = reader.page_layout(library.snapshot(), library.PageRef(page, "doc", 1))
     assert pl.background.available is False
     assert pl.regions == [] and pl.pdf_text == ""
+
+
+def test_page_count(two_pages):
+    assert pdfpage.page_count(two_pages) == 2

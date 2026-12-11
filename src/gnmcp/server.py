@@ -28,11 +28,43 @@ exact text of any typed text boxes. After reading a page, save a clean markdown
 transcript with save_transcript so it isn't read again until it changes.
 
 publish_notebook renders markdown to PDF and imports it into Goodnotes as a new
-notebook. Use the same title to publish a new version of the same notes."""
+notebook. Use the same title to publish a new version of the same notes. Notes
+are for revising and remembering, so make them visual: block diagrams, flows
+and comparison cards rather than long paragraphs (see publish_notebook). Check
+the result with preview_notebook before publishing."""
 
 _ERRORS = (library.LibraryError, store.StoreError, render.RenderError, pdf.PdfError,
            pdfpage.PdfPageError, KeyError)
 _TEXT_PREVIEW = 200
+_PREVIEW_WIDTH_PX = 1100  # A4 at this width stays under the 1568 px long-edge limit
+
+_PUBLISH_DOC = """Publish markdown as a new Goodnotes notebook (a PDF), keeping the original untouched.
+
+`sources` names the documents the notes were made from, so later versions can
+tell which pages changed. Publishing again with the same title records a new
+version.
+"""
+
+VISUAL_GUIDE = """
+Write notes that are easy to revise and remember: show structure as visuals,
+keep prose short.
+
+- Diagrams: a ```mermaid fence is drawn as a diagram. Prefer block diagrams
+  (flowchart LR or TD with boxes and labelled arrows) for architectures,
+  pipelines and how parts connect. Use sequenceDiagram for request flows,
+  stateDiagram for lifecycles, mindmap for a topic overview, timeline for
+  history. Keep each to about 12 boxes with short labels; split bigger ones.
+  A left-to-right row fits about 5 boxes before the text gets small: for
+  longer chains use flowchart TD or group steps with subgraph.
+  Aim for at least one diagram per major section.
+- Boxes: "::: name [title]" ... ":::" makes a styled box. Callouts: tip, note,
+  warning, takeaway, and sayit (a short answer to say out loud in an interview).
+  Markdown works inside.
+- Side by side: wrap "::: card Title" blocks in ":::: cards" ... "::::" to
+  compare options, or "::: column" blocks in ":::: columns". The outer fence
+  needs one more colon than the inner ones.
+- Tables for comparisons with several attributes; code fences for code.
+"""
 _PDF_TEXT_LIMIT = 8000
 
 
@@ -96,8 +128,11 @@ class _Session:
                 self._layouts.popitem(last=False)
         return pl
 
+    def scratch_file(self, suffix: str) -> Path:
+        return self._renders / f"{uuid.uuid4().hex}{suffix}"
+
     def png(self, render_fn, *args) -> Image:
-        out = self._renders / f"{uuid.uuid4().hex}.png"
+        out = self.scratch_file(".png")
         try:
             return Image(data=render_fn(*args, out).read_bytes(), format="png")
         finally:
@@ -285,13 +320,28 @@ def build_server() -> MCPServer:
 
     @mcp.tool()
     @_tool_errors
-    def publish_notebook(title: str, markdown: str, sources: list[str] | None = None) -> str:
-        """Publish markdown as a new Goodnotes notebook (a PDF), keeping the original untouched.
+    def preview_notebook(title: str, markdown: str, pages: list[int] | None = None) -> list[str | Image]:
+        """Render markdown exactly as publish_notebook would, without publishing.
 
-        `sources` names the documents the notes were made from, so later
-        versions can tell which pages changed. Publishing again with the same
-        title records a new version. Inline SVG can be used for diagrams.
+        Returns the page count and images of the requested pages (default: the
+        first 3, at most 4 per call). Use it to check diagrams and layout.
         """
+        data = pdf.markdown_to_pdf(markdown, title)
+        path = session.scratch_file(".pdf")
+        path.write_bytes(data)
+        try:
+            count = pdfpage.page_count(path)
+            wanted = [p for p in (pages or [1, 2, 3]) if 1 <= p <= count][:4]
+            images = [Image(data=pdfpage.render_png(path, p, _PREVIEW_WIDTH_PX), format="png")
+                      for p in wanted]
+        finally:
+            path.unlink(missing_ok=True)
+        shown = ", ".join(map(str, wanted)) or "none"
+        return [f"The notebook would have {count} page(s). Showing page(s) {shown}.", *images]
+
+    @mcp.tool(description=_PUBLISH_DOC + VISUAL_GUIDE)
+    @_tool_errors
+    def publish_notebook(title: str, markdown: str, sources: list[str] | None = None) -> str:
         snap = library.snapshot()
         recorded: list[Source] = []
         for name in sources or []:
@@ -323,9 +373,13 @@ def build_server() -> MCPServer:
 2. Otherwise, for each page of "{document}": use get_transcript if it is current;
    if not, read the page with page_overview and read_region, then save_transcript.
 3. Write improved notes in markdown: keep everything I wrote, fix errors, fill
-   obvious gaps, and organise it with headings, lists, tables and code blocks.
-   Mark anything you added that wasn't in my notes.
-4. Show me a short summary of the changes and ask before publishing.
-5. Publish with publish_notebook, passing sources=["{document}"]."""
+   obvious gaps, and mark anything you added that wasn't in my notes. Make
+   them visual, following the guide in publish_notebook's description: a
+   block diagram for each architecture or pipeline, cards for comparisons,
+   and a sayit box closing each section.
+4. Check a few pages with preview_notebook, especially those with diagrams,
+   and fix anything that looks wrong.
+5. Show me a short summary of the changes and ask before publishing.
+6. Publish with publish_notebook, passing sources=["{document}"]."""
 
     return mcp

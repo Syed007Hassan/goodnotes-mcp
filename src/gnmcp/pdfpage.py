@@ -18,6 +18,14 @@ def _page(doc: pdfium.PdfDocument, page: int) -> pdfium.PdfPage:
     return doc[page - 1]
 
 
+def page_count(path: Path) -> int:
+    doc = pdfium.PdfDocument(path)
+    try:
+        return len(doc)
+    finally:
+        doc.close()
+
+
 def text(path: Path, page: int) -> str:
     doc = pdfium.PdfDocument(path)
     try:

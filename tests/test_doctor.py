@@ -33,7 +33,8 @@ def test_doctor_reports_library_access(fake_library, monkeypatch):
 def test_doctor_all_ok_with_fakes(fake_library, monkeypatch):
     monkeypatch.setattr(doctor, "_goodnotes_app", lambda: "/Applications/Goodnotes.app")
     monkeypatch.setattr(doctor, "_version_line", lambda cmd: {
-        "ldb": "ldb from RocksDB 11.14.0", "resvg": "0.51.0"}["ldb" if "ldb" in cmd[0] else "resvg"])
+        "ldb": "ldb from RocksDB 11.14.0", "resvg": "0.51.0", "mmdr": "mmdr 0.2.2"}[
+            next(k for k in ("ldb", "resvg", "mmdr") if k in cmd[0])])
     monkeypatch.setattr(store, "_ldb", lambda: "/usr/bin/rocksdb_ldb")
     monkeypatch.setattr(doctor.tools, "find", lambda *names, env=None: f"/usr/bin/{names[0]}")
     monkeypatch.setattr(pdf, "markdown_to_pdf", lambda md, title: b"%PDF-1.7")
@@ -45,3 +46,9 @@ def test_doctor_all_ok_with_fakes(fake_library, monkeypatch):
 def test_format_marks_failures():
     out = doctor.format_checks([doctor.Check("A", True, "fine"), doctor.Check("B", False, "broken")])
     assert out.splitlines() == ["ok    A: fine", "FAIL  B: broken"]
+
+
+def test_missing_mmdr_is_reported(monkeypatch):
+    monkeypatch.setattr(doctor.tools, "find", lambda *names, env=None: None)
+    check = by_name(doctor.checks())["Mermaid diagrams"]
+    assert not check.ok and "brew install 1jehuang/mmdr/mmdr" in check.detail

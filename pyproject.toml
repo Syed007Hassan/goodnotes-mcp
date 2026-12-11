@@ -19,6 +19,7 @@ dependencies = [
     "markdown-it-py>=4",
     "weasyprint>=66",
     "pypdfium2>=4",
+    "mdit-py-plugins>=0.4",
 ]
 
 [project.urls]

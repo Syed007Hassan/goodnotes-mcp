@@ -22,7 +22,8 @@ gnmcp is not affiliated with or endorsed by Goodnotes.
 - macOS with Goodnotes for Mac (Goodnotes 6), signed in to the same library as
   your other devices
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
-- Homebrew packages: `brew install rocksdb resvg pango`
+- Homebrew packages: `brew install rocksdb resvg pango 1jehuang/mmdr/mmdr`
+  (`mmdr` draws Mermaid diagrams offline; it comes from its author's tap)
 
 ## Install
 
@@ -77,6 +78,7 @@ given to a different program than the one that runs gnmcp.
 | `read_region` | One region at full resolution, with the exact text of typed text boxes |
 | `search_notes` | Search transcripts, typed text and Goodnotes' handwriting recognition |
 | `get_transcript` / `save_transcript` | The cached markdown transcript of a page |
+| `preview_notebook` | Render pages of a notebook as images without publishing, to check the layout |
 | `publish_notebook` | Render markdown to PDF and import it as a new notebook |
 | `list_published` / `get_published` | Published versions, and which source pages changed since |
 
