@@ -131,7 +131,7 @@ def render_region(pl: PageLayout, region: Region, out: Path) -> Path:
     return render.svg_to_png(svg, out, width)
 
 
-def render_overview(pl: PageLayout, out: Path, long_edge_px: int = 2000) -> Path:
+def render_overview(pl: PageLayout, out: Path, long_edge_px: int = render.MAX_EDGE_PX) -> Path:
     view = _padded(pl.extent, 40)
     width = render.fit_width_px(view, max_scale=10, max_edge=long_edge_px)
     overlay = render.region_overlay(pl.regions, view)

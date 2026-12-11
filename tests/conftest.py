@@ -151,3 +151,19 @@ def make_pdf(pages: list[str], size: tuple[int, int] = (612, 792)) -> bytes:
     out += "".join(f"{o:010d} 00000 n \n" for o in offsets).encode()
     out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
     return bytes(out)
+
+
+def ink_records(page_id: str, typed: str = "Exact typed text") -> list[tuple[bytes, bytes]]:
+    """Store records for a page holding a text box and a pen stroke under it."""
+    from gnmcp._vendor.goodnotes import model as m
+
+    doc = m.Document.new("fixture")
+    items = [m.new_box(doc, (100, 100), (300, 80), text=m.rich_text(typed)),
+             m.new_stroke(doc, [("M", (100, 200)), ("L", (400, 210))], thickness=3)]
+    group = m.uuid_plus(page_id)
+    records = []
+    for it in items:
+        prefix = f"{group}.normal.{it.id}."
+        records.append(((prefix + "descriptor").encode(), it.meta.encode()))
+        records.append(((prefix + "item").encode(), it.payload.encode()))
+    return records

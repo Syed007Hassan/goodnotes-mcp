@@ -1,5 +1,6 @@
-"""Command line for trying the reader on any document.
+"""Command line: run the MCP server, or try the reader on any document.
 
+  gnmcp serve                        run the MCP server over stdio (for Claude Desktop)
   gnmcp docs                         list your notebooks and whiteboards
   gnmcp regions "SYSTEM DESIGN"      overview + one PNG per region, every page
   gnmcp regions DSA --page 3         a single page
@@ -77,10 +78,17 @@ def cmd_regions(args) -> None:
               f"({time.time() - t0:.1f}s, {pl.structural} structural strokes)" + (f", undrawable {dict(pl.undrawable)}" if pl.undrawable else "") + pdf_note)
 
 
+def cmd_serve(args) -> None:
+    from .server import build_server
+
+    build_server().run("stdio")
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="gnmcp")
     p.add_argument("--refresh", action="store_true", help="re-copy the Goodnotes databases")
     sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("serve", help="run the MCP server over stdio").set_defaults(fn=cmd_serve)
     sub.add_parser("docs", help="list documents").set_defaults(fn=cmd_docs)
     r = sub.add_parser("regions", help="split pages into regions and render them")
     r.add_argument("document", help="name (or part of it) or id")
