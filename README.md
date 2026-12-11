@@ -52,8 +52,21 @@ using the full path printed by `which gnmcp`:
 ```
 
 Goodnotes keeps its library inside a protected app container, so macOS has to
-allow access: open System Settings > Privacy & Security > Full Disk Access and
-turn it on for Claude. Then restart Claude Desktop.
+allow access. Claude Desktop starts MCP servers as separate processes that
+don't inherit its own permissions, so the access has to go to the program named
+in `command` above:
+
+1. Open System Settings > Privacy & Security > Full Disk Access and click +.
+2. Press Command-Shift-G, paste the path of the program to allow, press Enter
+   and click Open:
+   - if `command` is a binary such as `uv`, that binary;
+   - if `command` is the `gnmcp` script, the Python that runs it:
+     `python3 -c "import os; print(os.path.realpath('$(head -1 $(which gnmcp) | cut -c3-)'))"`
+     prints its path.
+3. Quit Claude Desktop with Command-Q and open it again.
+
+If a tool still reports that macOS is blocking access, the permission was
+given to a different program than the one that runs gnmcp.
 
 ## Tools
 
