@@ -7,8 +7,12 @@ Root: `~/Library/Containers/com.goodnotesapp.x/Data/Library/`. Reading it needs
 Full Disk Access for the process doing the reading (for Claude Desktop, the
 Claude app).
 
-gnmcp copies the files below into `~/Library/Caches/gnmcp/snapshot` and reads
-only the copy. SQLite files are copied with their `-wal` and `-shm` files.
+gnmcp copies the databases below into `~/Library/Caches/gnmcp/snapshots/` and
+reads only the copy. SQLite files are copied with their `-wal` and `-shm` files.
+Each snapshot is a new folder stamped with the newest source modification time
+seen before copying; it is reused until Goodnotes writes again. Attachments
+(images, PDFs) are opened read-only where they are, since they are never
+modified in place.
 
 ## `Databases/projection.sqlite`
 

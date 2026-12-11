@@ -28,3 +28,13 @@ def test_history_unknown_title(tmp_path):
     assert h.latest("Nope") is None
     with pytest.raises(KeyError):
         h.get("Nope", 1)
+
+
+@pytest.mark.parametrize("a, b", [("系统设计", "机器学习"), ("C++", "C#"),
+                                  ("System Design", "System-Design")])
+def test_different_titles_keep_separate_histories(tmp_path, a, b):
+    h = History(tmp_path)
+    h.add(a, "# a", b"%PDF", SRC, "n")
+    h.add(b, "# b", b"%PDF", SRC, "n")
+    assert h.latest(a).markdown_path.read_text() == "# a"
+    assert sorted(h.titles()) == sorted([(a, 1), (b, 1)])

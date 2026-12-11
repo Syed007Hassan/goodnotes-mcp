@@ -78,6 +78,12 @@ class FakeLibrary:
             page_ids.append(pid)
         return doc_id, page_ids
 
+    def add_page(self, document_id: str) -> str:
+        pid = _uuid()
+        self._exec(self.projection, "INSERT INTO pages (id, document_id, position, updated_at, "
+                   "notes_updated_at) VALUES (?, ?, 'zzzz', 1, 1)", (pid, document_id))
+        return pid
+
     def add_handwriting(self, page_id: str, raw: str) -> None:
         self._exec(self.fts, "INSERT INTO annotation_text_content (page_id, text) VALUES (?, ?)",
                    (page_id, raw))

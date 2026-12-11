@@ -10,12 +10,11 @@ support, so this shells out to RocksDB's own `ldb` tool (Homebrew: rocksdb).
 """
 from __future__ import annotations
 
-import os
-import shutil
 import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+from . import tools
 from ._vendor.goodnotes.model import Item, Msg, uuid_plus
 
 
@@ -24,10 +23,8 @@ class StoreError(RuntimeError):
 
 
 def _ldb() -> str:
-    for cand in (os.environ.get("GNMCP_LDB"), shutil.which("rocksdb_ldb"),
-                 "/opt/homebrew/opt/rocksdb/bin/rocksdb_ldb", shutil.which("ldb")):
-        if cand and Path(cand).exists():
-            return cand
+    if exe := tools.find("rocksdb_ldb", "ldb", env="GNMCP_LDB"):
+        return exe
     raise StoreError("RocksDB's ldb tool was not found. Install it with: brew install rocksdb")
 
 
@@ -39,7 +36,7 @@ def scan_group(snap: Path, group_id: str) -> list[tuple[bytes, bytes]]:
     """All (key, value) records under one group id."""
     cmd = [_ldb(), f"--db={snap / 'notes_main.db'}", "--hex", "scan",
            f"--from={_hex(group_id + '.')}", f"--to={_hex(group_id + '/')}"]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if res.returncode != 0:
         raise StoreError(f"ldb failed: {res.stderr.strip()[:500]}")
     return parse_scan(res.stdout)

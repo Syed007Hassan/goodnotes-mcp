@@ -143,7 +143,42 @@ async def test_publish_reports_outbox_when_import_unconfirmed(board, monkeypatch
 
 async def test_tools_report_missing_full_disk_access(fake_library, monkeypatch):
     def denied(_):
-        raise PermissionError("Operation not permitted")
-    monkeypatch.setattr(library, "_source_mtime", denied)
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(library.os, "listdir", denied)
     result = await call("list_documents")
     assert result.is_error and "Full Disk Access" in text_of(result)
+
+
+async def test_list_documents_shows_ids(board):
+    doc_id, _ = board
+    assert doc_id in text_of(await call("list_documents"))
+
+
+async def test_new_source_page_is_reported(board, fake_library, no_goodnotes):
+    doc_id, _ = board
+    await call("publish_notebook", title="SD", markdown="# SD", sources=["System Design"])
+    fake_library.add_page(doc_id)
+    library.snapshot(refresh=True)
+    assert "System Design page 2 (new)" in text_of(await call("get_published", title="SD"))
+
+
+async def test_edit_after_reading_is_not_hidden_by_save(board, fake_library):
+    _, page = board
+    async with Client(server.build_server()) as client:
+        await client.call_tool("page_overview", {"document": "System Design"})
+        fake_library.touch_page(page)
+        library.snapshot(refresh=True)
+        saved = await client.call_tool("save_transcript",
+                                       {"document": "System Design", "page": 1, "markdown": "x"})
+        assert "changed since" in text_of(saved)
+        got = await client.call_tool("get_transcript", {"document": "System Design", "page": 1})
+        assert "changed" in text_of(got)
+
+
+async def test_publish_uses_transcript_version_for_sources(board, fake_library, no_goodnotes):
+    _, page = board
+    await call("save_transcript", document="System Design", page=1, markdown="x")
+    fake_library.touch_page(page)
+    library.snapshot(refresh=True)
+    await call("publish_notebook", title="SD", markdown="# SD", sources=["System Design"])
+    assert "System Design page 1" in text_of(await call("get_published", title="SD"))

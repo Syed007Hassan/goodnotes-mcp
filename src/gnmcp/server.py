@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import tempfile
+import threading
 import uuid
 from collections import OrderedDict
 from datetime import datetime
@@ -59,7 +60,11 @@ class _Session:
 
     def __init__(self):
         self._layouts: OrderedDict[tuple[str, str], reader.PageLayout] = OrderedDict()
+        self._lock = threading.Lock()
         self._renders = Path(tempfile.mkdtemp(prefix="gnmcp-"))
+        # Content version of each page when Claude last saw it, so a transcript
+        # saved later is recorded against what was read, not what is there now.
+        self.read_versions: dict[str, str] = {}
 
     @property
     def transcripts(self) -> TranscriptStore:
@@ -77,13 +82,19 @@ class _Session:
         return doc, pages[page - 1]
 
     def layout(self, snap: Path, page: library.PageRef) -> reader.PageLayout:
-        key = (page.id, (snap / ".taken_at").read_text())
-        if key not in self._layouts:
-            self._layouts[key] = reader.page_layout(snap, page)
+        """Layout of a page (cached per snapshot); also records the version being read."""
+        self.read_versions[page.id] = library.page_content_version(snap, page.id)
+        key = (page.id, str(snap))
+        with self._lock:
+            if key in self._layouts:
+                self._layouts.move_to_end(key)
+                return self._layouts[key]
+        pl = reader.page_layout(snap, page)
+        with self._lock:
+            self._layouts[key] = pl
             while len(self._layouts) > 8:
                 self._layouts.popitem(last=False)
-        self._layouts.move_to_end(key)
-        return self._layouts[key]
+        return pl
 
     def png(self, render_fn, *args) -> Image:
         out = self._renders / f"{uuid.uuid4().hex}.png"
@@ -105,15 +116,26 @@ def _transcript_counts(session: _Session, snap: Path, doc: library.Document) -> 
 
 
 def _changed_sources(snap: Path, sources: list[Source]) -> list[str]:
-    changed = []
-    by_doc: dict[str, list[library.PageRef]] = {}
+    """Source pages edited, added or removed since they were recorded."""
+    live = {d.id for d in library.documents(snap)}
+    by_doc: dict[str, list[Source]] = {}
     for src in sources:
-        pages = by_doc.setdefault(src.document_id, library.pages(snap, src.document_id))
-        page = next((p for p in pages if p.id == src.page_id), None)
-        if page is None:
-            changed.append(f"{src.document}: a page was removed")
-        elif library.page_content_version(snap, page.id) != src.content_version:
-            changed.append(f"{src.document} page {page.index}")
+        by_doc.setdefault(src.document_id, []).append(src)
+    changed = []
+    for doc_id, recorded in by_doc.items():
+        name = recorded[0].document
+        if doc_id not in live:
+            changed.append(f"{name}: the document was deleted")
+            continue
+        pages = {p.id: p for p in library.pages(snap, doc_id)}
+        for src in recorded:
+            page = pages.get(src.page_id)
+            if page is None:
+                changed.append(f"{name}: a page was removed")
+            elif library.page_content_version(snap, page.id) != src.content_version:
+                changed.append(f"{name} page {page.index}")
+        known = {src.page_id for src in recorded}
+        changed += [f"{name} page {p.index} (new)" for p in pages.values() if p.id not in known]
     return changed
 
 
@@ -124,12 +146,15 @@ def build_server() -> MCPServer:
     @mcp.tool()
     @_tool_errors
     def list_documents() -> str:
-        """List the user's notebooks and whiteboards, newest first."""
+        """List the user's notebooks and whiteboards, newest first.
+
+        Other tools take a name, part of one, or the id (needed when names repeat).
+        """
         snap = library.snapshot()
-        rows = ["| Name | Kind | Pages | Updated | Transcripts |", "|---|---|---|---|---|"]
+        rows = ["| Name | Kind | Pages | Updated | Transcripts | Id |", "|---|---|---|---|---|---|"]
         for d in library.documents(snap):
             rows.append(f"| {_cell(d.name)} | {d.kind} | {d.page_count} | {_when(d.updated_at)} "
-                        f"| {_transcript_counts(session, snap, d)} |")
+                        f"| {_transcript_counts(session, snap, d)} | {d.id} |")
         return "\n".join(rows)
 
     @mcp.tool()
@@ -217,10 +242,14 @@ def build_server() -> MCPServer:
         """Save a clean markdown transcript of a page you have read."""
         snap = library.snapshot()
         doc, ref = session.page(snap, document, page)
+        current = library.page_content_version(snap, ref.id)
+        read = session.read_versions.get(ref.id, current)
         session.transcripts.save(Transcript(
-            document=doc.name, page=page, page_id=ref.id,
-            content_version=library.page_content_version(snap, ref.id), markdown=markdown,
+            document=doc.name, page=page, page_id=ref.id, content_version=read, markdown=markdown,
             saved_at=datetime.now().isoformat(timespec="seconds")))
+        if read != current:
+            return (f"Saved the transcript of {doc.name} page {page}, but the page changed since you "
+                    "read it, so it is marked as out of date. Read it again to update it.")
         return f"Saved the transcript of {doc.name} page {page}."
 
     @mcp.tool()
@@ -267,8 +296,13 @@ def build_server() -> MCPServer:
         recorded: list[Source] = []
         for name in sources or []:
             doc = library.find_document(snap, name)
-            recorded += [Source(doc.id, doc.name, p.id, library.page_content_version(snap, p.id))
-                         for p in library.pages(snap, doc.id)]
+            for p in library.pages(snap, doc.id):
+                # The version the notes were made from: the transcript's if there
+                # is one, so edits made after it was read still count as changes.
+                t = session.transcripts.get(p.id)
+                version = t.content_version if t else session.read_versions.get(
+                    p.id, library.page_content_version(snap, p.id))
+                recorded.append(Source(doc.id, doc.name, p.id, version))
         data = pdf.markdown_to_pdf(markdown, title)
         name = goodnotes_import.notebook_name(title, datetime.now())
         v = session.history.add(title, markdown, data, recorded, name)

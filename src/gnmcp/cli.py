@@ -3,8 +3,8 @@
   gnmcp serve                        run the MCP server over stdio (for Claude Desktop)
   gnmcp doctor                       check that everything gnmcp needs is installed
   gnmcp docs                         list your notebooks and whiteboards
-  gnmcp regions "SYSTEM DESIGN"      overview + one PNG per region, every page
-  gnmcp regions DSA --page 3         a single page
+  gnmcp regions "Meeting notes"      overview + one PNG per region, every page
+  gnmcp regions Physics --page 3     a single page
 """
 from __future__ import annotations
 

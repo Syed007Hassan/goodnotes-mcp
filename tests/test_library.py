@@ -77,3 +77,58 @@ def test_background_path_uses_stored_name(fake_library):
     fake_library.add_background(page, "PDF-1")
     bg = library.page_background(library.snapshot(), page)
     assert bg.path == stored and bg.available
+
+
+def test_concurrent_refreshes_all_succeed(fake_library):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(6) as pool:
+        snaps = list(pool.map(lambda _: library.snapshot(refresh=True), range(12)))
+    assert all((s / "projection.sqlite").exists() for s in snaps[-3:])
+    assert len([p for p in (library.cache_dir() / "snapshots").iterdir() if p.is_dir()]) <= 3
+
+
+def test_write_during_copy_is_not_missed(fake_library, monkeypatch):
+    real_copytree = library.shutil.copytree
+
+    def copy_while_goodnotes_writes(src, dst, **kw):
+        result = real_copytree(src, dst, **kw)
+        later = time.time() + 5
+        os.utime(fake_library.projection, (later, later))
+        return result
+
+    monkeypatch.setattr(library.shutil, "copytree", copy_while_goodnotes_writes)
+    first = library.snapshot()
+    monkeypatch.setattr(library.shutil, "copytree", real_copytree)
+    assert library.snapshot() != first
+
+
+def test_permission_error_while_copying_names_full_disk_access(fake_library, monkeypatch):
+    def denied(*a, **kw):
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(library.shutil, "copy2", denied)
+    with pytest.raises(library.LibraryError, match="Full Disk Access"):
+        library.snapshot()
+
+
+def test_permission_error_listing_names_full_disk_access(fake_library, monkeypatch):
+    def denied(path):
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(library.os, "listdir", denied)
+    with pytest.raises(library.LibraryError, match="Full Disk Access"):
+        library.snapshot()
+
+
+def test_peek_documents_copies_only_projection(fake_library):
+    fake_library.add_document("Fresh")
+    assert [d.name for d in library.peek_documents()] == ["Fresh"]
+    assert not (library.cache_dir() / "snapshots").exists()
+
+
+def test_ambiguous_identical_names_list_ids(fake_library):
+    a, _ = fake_library.add_document("Untitled")
+    b, _ = fake_library.add_document("Untitled")
+    with pytest.raises(library.LibraryError) as err:
+        library.find_document(library.snapshot(), "Untitled")
+    assert a in str(err.value) and b in str(err.value)
+    assert library.find_document(library.snapshot(), a).id == a

@@ -88,3 +88,13 @@ def test_layout_has_no_heavily_overlapping_regions():
     b = [(x, 50, x + 10, 60) for x in range(50, 450, 100)]
     regions = layout(a + b, gap=20, max_w=1000, max_h=1000)
     assert len(regions) == 1
+
+
+def test_tall_narrow_crop_stays_within_limit():
+    from gnmcp import render
+
+    flag, px = render.size_args((0, 0, 24, 1524))
+    assert (flag, px) == ("-h", 1568)
+    flag, px = render.size_args((0, 0, 1, 3000), max_edge=1568)
+    assert flag == "-h" and px <= 1568
+    assert render.size_args((0, 0, 3000, 100)) == ("-w", 1568)

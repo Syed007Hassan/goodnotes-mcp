@@ -17,10 +17,9 @@ def test_import_name_falls_back_when_empty():
 def _fake_goodnotes(monkeypatch, appears: bool):
     opened = []
     monkeypatch.setattr(gi, "_open_in_goodnotes", lambda path: opened.append(path) or True)
-    monkeypatch.setattr(library, "snapshot", lambda refresh=False: None)
     before = [library.Document("OLD", "Old", "notebook", 1, 0.0)]
     after = before + [library.Document("NEW", "Caching — 2026-12-11 09.05", "notebook", 1, 1.0)]
-    monkeypatch.setattr(library, "documents", lambda snap: after if appears and opened else before)
+    monkeypatch.setattr(library, "peek_documents", lambda: after if appears and opened else before)
     monkeypatch.setattr(gi, "POLL_S", 0.01)
     return opened
 

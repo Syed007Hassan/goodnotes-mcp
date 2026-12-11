@@ -114,11 +114,12 @@ def _padded(b, p=_PAD):
     return b[0] - p, b[1] - p, b[2] + p, b[3] + p
 
 
-def _background(pl: PageLayout, view: BBox, width_px: int) -> tuple[bytes, BBox] | None:
+def _background(pl: PageLayout, view: BBox, size: tuple[str, int]) -> tuple[bytes, BBox] | None:
     box = pl.pdf_box
     if box is None:
         return None
-    px_per_pt = width_px / (view[2] - view[0])
+    flag, px = size
+    px_per_pt = px / ((view[2] - view[0]) if flag == "-w" else (view[3] - view[1]))
     png = pdfpage.render_png(pl.background.path, pl.background.pdf_page,
                              max(1, min(round(box[2] * px_per_pt), 6000)))
     return png, box
@@ -126,16 +127,16 @@ def _background(pl: PageLayout, view: BBox, width_px: int) -> tuple[bytes, BBox]
 
 def render_region(pl: PageLayout, region: Region, out: Path) -> Path:
     view = _padded(region.bbox)
-    width = render.fit_width_px(view)
+    size = render.size_args(view)
     svg = render.items_svg(pl.items, pl.bboxes, view, pl.attachment,
-                           background=_background(pl, view, width))
-    return render.svg_to_png(svg, out, width)
+                           background=_background(pl, view, size))
+    return render.svg_to_png(svg, out, size)
 
 
 def render_overview(pl: PageLayout, out: Path, long_edge_px: int = render.MAX_EDGE_PX) -> Path:
     view = _padded(pl.extent, 40)
-    width = render.fit_width_px(view, max_scale=10, max_edge=long_edge_px)
+    size = render.size_args(view, max_scale=10, max_edge=long_edge_px)
     overlay = render.region_overlay(pl.regions, view)
     svg = render.items_svg(pl.items, pl.bboxes, view, pl.attachment, overlay,
-                           background=_background(pl, view, width))
-    return render.svg_to_png(svg, out, width)
+                           background=_background(pl, view, size))
+    return render.svg_to_png(svg, out, size)

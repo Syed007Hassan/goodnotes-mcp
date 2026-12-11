@@ -3,13 +3,12 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import library, store
+from . import library, store, tools
 from .publish import pdf
 
 MIN_ROCKSDB = 11
@@ -73,9 +72,7 @@ def _ldb() -> Check:
 
 
 def _resvg() -> Check:
-    exe = shutil.which("resvg")
-    if exe is None and Path("/opt/homebrew/bin/resvg").exists():
-        exe = "/opt/homebrew/bin/resvg"
+    exe = tools.find("resvg")
     if exe is None:
         return Check("resvg", False, "not found. Install it with: brew install resvg")
     return Check("resvg", True, f"{exe} {_version_line([exe, '--version'])}")

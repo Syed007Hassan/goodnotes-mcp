@@ -38,7 +38,7 @@ def _open_in_goodnotes(path: Path) -> bool:
 
 
 def _find(name: str, known: set[str]) -> str | None:
-    for doc in library.documents(library.snapshot(refresh=True)):
+    for doc in library.peek_documents():
         if doc.id not in known and doc.name == name:
             return doc.id
     return None
@@ -51,7 +51,7 @@ def import_pdf(pdf_path: Path, name: str, timeout_s: float = 45.0) -> ImportResu
     staged = outbox / f"{name}.pdf"
     shutil.copyfile(pdf_path, staged)
 
-    known = {d.id for d in library.documents(library.snapshot(refresh=True))}
+    known = {d.id for d in library.peek_documents()}
     if not _open_in_goodnotes(staged):
         return ImportResult(False, None, staged)
 

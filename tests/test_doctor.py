@@ -35,7 +35,7 @@ def test_doctor_all_ok_with_fakes(fake_library, monkeypatch):
     monkeypatch.setattr(doctor, "_version_line", lambda cmd: {
         "ldb": "ldb from RocksDB 11.14.0", "resvg": "0.51.0"}["ldb" if "ldb" in cmd[0] else "resvg"])
     monkeypatch.setattr(store, "_ldb", lambda: "/usr/bin/rocksdb_ldb")
-    monkeypatch.setattr(doctor.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(doctor.tools, "find", lambda *names, env=None: f"/usr/bin/{names[0]}")
     monkeypatch.setattr(pdf, "markdown_to_pdf", lambda md, title: b"%PDF-1.7")
     monkeypatch.setattr(doctor.sys, "platform", "darwin")
     failed = [c for c in doctor.checks() if not c.ok]

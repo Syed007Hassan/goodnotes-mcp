@@ -17,6 +17,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,49 +51,94 @@ def attachments_dir() -> Path:
     return library_root() / "Attachments"
 
 
+_FDA_MESSAGE = ("macOS is blocking access to the Goodnotes library. Grant Full Disk Access to the "
+                "app running gnmcp (System Settings > Privacy & Security > Full Disk Access), "
+                "then restart it.")
+_KEEP_SNAPSHOTS = 3
+_lock = threading.Lock()
+
+
 def _source_mtime(db_dir: Path) -> float:
     paths = [db_dir / f for name in _SQLITE_FILES for f in (name, name + "-wal")]
     for d in _ROCKS_DIRS:
-        paths += list((db_dir / d).glob("*"))
+        paths += [db_dir / d / n for n in os.listdir(db_dir / d)]
     return max((p.stat().st_mtime for p in paths if p.exists()), default=0.0)
 
 
-def snapshot(refresh: bool = False) -> Path:
-    """Copy the databases into the cache and return the snapshot directory.
-
-    Reuses the existing snapshot unless Goodnotes has written since it was
-    taken (or refresh=True).
-    """
+def _databases() -> Path:
+    """The live Databases folder, after checking it can actually be read."""
     src = library_root() / "Databases"
     try:
-        src_mtime = _source_mtime(src)
+        names = os.listdir(src)
     except PermissionError as e:
-        raise LibraryError(
-            "macOS is blocking access to the Goodnotes library. Grant Full Disk Access "
-            "to the app running this (System Settings > Privacy & Security).") from e
-    if not (src / "projection.sqlite").exists():
+        raise LibraryError(_FDA_MESSAGE) from e
+    except FileNotFoundError as e:
+        raise LibraryError(f"No Goodnotes library found at {src}") from e
+    if "projection.sqlite" not in names:
         raise LibraryError(f"No Goodnotes library found at {src}")
+    return src
 
-    cache = cache_dir()
-    dest = cache / "snapshot"
-    stamp = dest / ".taken_at"
-    if not refresh and stamp.exists() and float(stamp.read_text()) >= src_mtime:
-        return dest
 
-    cache.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix="snapshot-", dir=cache))
-    for name in _SQLITE_FILES:
-        # main file + WAL + shared memory must be copied together
+def _copy_sqlite(src: Path, dest: Path, names=_SQLITE_FILES) -> None:
+    for name in names:
+        # main file, WAL and shared memory must be copied together
         for suffix in ("", "-wal", "-shm"):
             if (src / (name + suffix)).exists():
-                shutil.copy2(src / (name + suffix), tmp / (name + suffix))
-    for d in _ROCKS_DIRS:
-        shutil.copytree(src / d, tmp / d, ignore=shutil.ignore_patterns("LOCK", "LOG*"))
-    (tmp / ".taken_at").write_text(str(time.time()))
-    if dest.exists():
-        shutil.rmtree(dest)
-    tmp.rename(dest)
-    return dest
+                shutil.copy2(src / (name + suffix), dest / (name + suffix))
+
+
+def snapshot(refresh: bool = False) -> Path:
+    """Copy the databases into the cache and return that snapshot's directory.
+
+    Reuses the latest snapshot unless Goodnotes has written since it was taken
+    (or refresh=True). Each snapshot is a new directory that is never changed,
+    so a reader holding an older one isn't disturbed; the oldest are removed.
+    """
+    src = _databases()
+    root = cache_dir() / "snapshots"
+    with _lock:
+        try:
+            src_mtime = _source_mtime(src)
+            current = root / (root / "current").read_text() if (root / "current").exists() else None
+            if (not refresh and current is not None and (current / ".taken_at").exists()
+                    and float((current / ".taken_at").read_text()) >= src_mtime):
+                return current
+
+            root.mkdir(parents=True, exist_ok=True)
+            tmp = Path(tempfile.mkdtemp(prefix="tmp-", dir=root))
+            try:
+                _copy_sqlite(src, tmp)
+                for d in _ROCKS_DIRS:
+                    shutil.copytree(src / d, tmp / d, ignore=shutil.ignore_patterns("LOCK", "LOG*"))
+            except BaseException:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise
+        except PermissionError as e:
+            raise LibraryError(_FDA_MESSAGE) from e
+        # Stamp with the source time read before copying, so a write made
+        # during the copy makes this snapshot stale.
+        (tmp / ".taken_at").write_text(repr(src_mtime))
+        dest = root / f"{time.time_ns()}"
+        tmp.rename(dest)
+        (root / "current.tmp").write_text(dest.name)
+        (root / "current.tmp").replace(root / "current")
+        old = sorted((p for p in root.iterdir() if p.is_dir() and p.name.isdigit()),
+                     key=lambda p: int(p.name))
+        for stale in old[:-_KEEP_SNAPSHOTS]:
+            shutil.rmtree(stale, ignore_errors=True)
+        return dest
+
+
+def peek_documents() -> list[Document]:
+    """Documents read from a fresh copy of projection.sqlite alone (cheap, for polling)."""
+    src = _databases()
+    cache_dir().mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="peek-", dir=cache_dir()) as tmp:
+        try:
+            _copy_sqlite(src, Path(tmp), names=("projection.sqlite",))
+        except PermissionError as e:
+            raise LibraryError(_FDA_MESSAGE) from e
+        return documents(Path(tmp))
 
 
 @dataclass
@@ -145,7 +191,8 @@ def find_document(snap: Path, query: str) -> Document:
             return hits[0]
         if len(hits) > 1:
             raise LibraryError(f"'{query}' matches several documents: "
-                               + ", ".join(d.name for d in hits))
+                               + ", ".join(f"{d.name} (id {d.id})" for d in hits)
+                               + ". Use the id to pick one.")
     raise LibraryError(f"No document matches '{query}'. Have: " + ", ".join(d.name for d in docs))
 
 

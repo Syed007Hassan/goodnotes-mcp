@@ -31,7 +31,9 @@ uv tool install git+https://github.com/OWNER/gnmcp
 gnmcp doctor
 ```
 
-`gnmcp doctor` checks each requirement and says what to fix.
+`gnmcp doctor` checks each requirement and says what to fix. Tools are looked
+up on `PATH` and in Homebrew's folders (Apple silicon and Intel); set
+`GNMCP_LDB` to use a specific `ldb` binary.
 
 ### Claude Desktop
 
@@ -71,8 +73,9 @@ you approve.
 
 ## Privacy and safety
 
-- gnmcp only reads the library, from a copy of its databases taken into
-  `~/Library/Caches/gnmcp`. It never writes to Goodnotes' files.
+- gnmcp only reads the library. Its databases are read from a copy taken into
+  `~/Library/Caches/gnmcp`; images and PDFs are opened read-only in place. It
+  never writes to Goodnotes' files.
 - The only change it makes to your library is importing a published PDF, which
   it does by asking the Goodnotes app to open it.
 - Nothing is sent over the network by gnmcp. Your notes reach Claude only as the

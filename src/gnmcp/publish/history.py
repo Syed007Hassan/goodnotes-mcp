@@ -6,14 +6,15 @@ Layout under the state directory:
     published/<slug>/<n>.md       the markdown of version n
     published/<slug>/<n>.pdf      the PDF that was imported into Goodnotes
 
-Titles that differ only in case, spacing or trailing punctuation share one
-history, so "System Design" and "system design." are the same notebook.
+Titles that differ only in case, spacing or a trailing full stop share one
+history, so "System Design" and "system design." are the same notebook. The
+folder name ends in a hash of that key, so any other two titles stay apart.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
-import string
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -44,11 +45,13 @@ class History:
 
     @staticmethod
     def key(title: str) -> str:
-        return " ".join(title.split()).strip(string.punctuation + " ").casefold()
+        return " ".join(title.split()).rstrip(". ").casefold()
 
     def _folder(self, title: str) -> Path:
-        slug = re.sub(r"[^0-9a-z]+", "-", self.key(title)).strip("-") or "untitled"
-        return self.dir / slug
+        key = self.key(title)
+        readable = re.sub(r"[^\w]+", "-", key).strip("-")[:40] or "notes"
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
+        return self.dir / f"{readable}-{digest}"
 
     def _index(self, folder: Path) -> dict:
         path = folder / "index.json"

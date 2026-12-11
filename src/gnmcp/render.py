@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import base64
 import html
-import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from . import tools
 from ._vendor.goodnotes import svg as gsvg
 from ._vendor.goodnotes.model import Image, Item
 
@@ -76,25 +76,32 @@ def items_svg(items: list[Item], bboxes: list[BBox | None], view: BBox,
             f'{"".join(under)}{"".join(over)}{overlay}</svg>')
 
 
-def svg_to_png(svg: str, out: Path, width_px: int) -> Path:
-    exe = shutil.which("resvg") or "/opt/homebrew/bin/resvg"
-    if not Path(exe).exists():
+def svg_to_png(svg: str, out: Path, size: tuple[str, int]) -> Path:
+    """Render with resvg; `size` is ("-w" or "-h", pixels) as from size_args()."""
+    exe = tools.find("resvg")
+    if exe is None:
         raise RenderError("resvg not found. Install it with: brew install resvg")
     out.parent.mkdir(parents=True, exist_ok=True)
     src = out.with_suffix(".svg")
     src.write_text(svg)
-    res = subprocess.run([exe, "-w", str(width_px), str(src), str(out)], capture_output=True, text=True)
+    res = subprocess.run([exe, size[0], str(size[1]), str(src), str(out)],
+                         capture_output=True, text=True, timeout=120)
     src.unlink(missing_ok=True)
     if res.returncode != 0:
         raise RenderError(f"resvg failed: {res.stderr.strip()[:300]}")
     return out
 
 
-def fit_width_px(view: BBox, max_scale: float = 2.5, max_edge: int = MAX_EDGE_PX) -> int:
-    """Pixel width keeping the long edge <= max_edge and scale <= max_scale px/pt."""
+def size_args(view: BBox, max_scale: float = 2.5, max_edge: int = MAX_EDGE_PX) -> tuple[str, int]:
+    """resvg size for `view`: long edge <= max_edge px, at most max_scale px per point.
+
+    The long edge is the one set and clamped, so rounding never exceeds the limit.
+    """
     w, h = view[2] - view[0], view[3] - view[1]
     scale = min(max_scale, max_edge / max(w, h, 1.0))
-    return max(1, round(w * scale))
+    if w >= h:
+        return "-w", max(1, min(max_edge, round(w * scale)))
+    return "-h", max(1, min(max_edge, round(h * scale)))
 
 
 def region_overlay(regions, page_extent: BBox) -> str:
