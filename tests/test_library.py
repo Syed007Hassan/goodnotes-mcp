@@ -83,9 +83,11 @@ def test_concurrent_refreshes_all_succeed(fake_library):
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(6) as pool:
-        snaps = list(pool.map(lambda _: library.snapshot(refresh=True), range(12)))
-    assert all((s / "projection.sqlite").exists() for s in snaps[-3:])
-    assert len([p for p in (library.cache_dir() / "snapshots").iterdir() if p.is_dir()]) <= 3
+        list(pool.map(lambda _: library.snapshot(refresh=True), range(12)))
+    kept = [p for p in (library.cache_dir() / "snapshots").iterdir() if p.is_dir()]
+    assert len(kept) <= 3 and all((p / "projection.sqlite").exists() for p in kept)
+    # The pointer must name a snapshot that still exists, or later reads fail.
+    assert (library.snapshot() / "projection.sqlite").exists()
 
 
 def test_write_during_copy_is_not_missed(fake_library, monkeypatch):
