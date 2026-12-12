@@ -15,6 +15,7 @@ def test_doctor_flags_missing_ldb(fake_library, monkeypatch):
 
 
 def test_doctor_flags_old_ldb(fake_library, monkeypatch):
+    monkeypatch.setattr(store, "_ldb", lambda: "/usr/bin/rocksdb_ldb")
     monkeypatch.setattr(doctor, "_version_line", lambda cmd: "ldb from RocksDB 8.1.1")
     check = by_name(doctor.checks())["RocksDB ldb"]
     assert not check.ok and "11" in check.detail

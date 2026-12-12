@@ -6,13 +6,14 @@ match Goodnotes 6's own schema.
 from __future__ import annotations
 
 import ctypes.util
-import shutil
 import sqlite3
 import time
 import uuid
 from pathlib import Path
 
 import pytest
+
+from gnmcp import tools
 
 PROJECTION = """
 CREATE TABLE documents (id TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at DOUBLE NOT NULL,
@@ -31,9 +32,9 @@ CREATE TABLE textbox_text_content (text_id INTEGER PRIMARY KEY, page_id TEXT, te
 """
 KINDS = {"notebook": 0, "whiteboard": 4}
 
-requires_resvg = pytest.mark.skipif(
-    shutil.which("resvg") is None and not Path("/opt/homebrew/bin/resvg").exists(),
-    reason="resvg is not installed")
+# Same lookup the code uses, so a test is skipped exactly when the tool would not be found.
+requires_resvg = pytest.mark.skipif(tools.find("resvg") is None, reason="resvg is not installed")
+requires_mmdr = pytest.mark.skipif(tools.find("mmdr") is None, reason="mmdr is not installed")
 requires_pango = pytest.mark.skipif(
     ctypes.util.find_library("pango-1.0") is None
     and not any(Path(d, "libpango-1.0.dylib").exists() for d in ("/opt/homebrew/lib", "/usr/local/lib")),
@@ -183,7 +184,3 @@ def ink_records(page_id: str, typed: str = "Exact typed text") -> list[tuple[byt
         records.append(((prefix + "descriptor").encode(), it.meta.encode()))
         records.append(((prefix + "item").encode(), it.payload.encode()))
     return records
-
-requires_mmdr = pytest.mark.skipif(
-    shutil.which("mmdr") is None and not Path("/opt/homebrew/bin/mmdr").exists(),
-    reason="mmdr is not installed")
