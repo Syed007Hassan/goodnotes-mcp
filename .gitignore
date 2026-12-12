@@ -7,3 +7,5 @@ out/
 .cache/
 .superpowers/
 .ruff_cache/
+# local design notes
+docs/superpowers/

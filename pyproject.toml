@@ -23,8 +23,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/OWNER/gnmcp"
-Issues = "https://github.com/OWNER/gnmcp/issues"
+Homepage = "https://github.com/Syed007Hassan/goodnotes-mcp"
+Issues = "https://github.com/Syed007Hassan/goodnotes-mcp/issues"
 
 [project.scripts]
 gnmcp = "gnmcp.cli:main"

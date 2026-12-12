@@ -111,7 +111,7 @@ Claude is given this guide in the tool description, and checks its work with
 ## Install
 
 ```sh
-uv tool install git+https://github.com/OWNER/gnmcp
+uv tool install git+https://github.com/Syed007Hassan/goodnotes-mcp
 gnmcp doctor
 ```
 
