@@ -56,9 +56,16 @@ to be read again.
 
 ### Visual notes
 
-Besides headings, lists, tables and code blocks, the markdown supports:
+Besides headings, lists, tables and code blocks, the markdown supports
+diagrams, callouts and side-by-side cards. This page in a published notebook:
+
+![A published page with a diagram, a callout and two cards](docs/images/visual-notes-example.png)
+
+is written as:
 
 ````markdown
+# Example
+
 ```mermaid
 flowchart LR
   Q[Question] --> R[Retriever] --> L[LLM] --> A[Answer]
